@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { MapContainer, TileLayer, Polyline, Marker, Popup, CircleMarker, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import type { Obstacle, RouteResult } from '../types'
@@ -18,15 +18,92 @@ const roadPrimaryColor = '#2563eb'
 const roadDrayageColor = '#60a5fa'
 const railColor = '#16a34a'
 const blockedColor = '#dc2626'
+const FIT_PADDING: [number, number] = [48, 48]
+const FIT_MAX_ZOOM = 14
 
-function FitBounds({ points }: { points: [number, number][] }) {
+type LonLat = [number, number]
+
+function collectRoutePoints(
+  port: LonLat,
+  destination: LonLat,
+  road?: RouteResult | null,
+  rail?: RouteResult | null,
+): LonLat[] {
+  const points: LonLat[] = [
+    port,
+    destination,
+  ]
+
+  for (const result of [road, rail]) {
+    result?.segments.forEach((seg) => {
+      seg.geometry.forEach(([lon, lat]) => points.push([lon, lat]))
+    })
+  }
+
+  const railStart = rail?.metadata?.rail_start as { lat: number; lon: number } | undefined
+  const railEnd = rail?.metadata?.rail_end as { lat: number; lon: number } | undefined
+  if (railStart) points.push([railStart.lon, railStart.lat])
+  if (railEnd) points.push([railEnd.lon, railEnd.lat])
+
+  for (const result of [road, rail]) {
+    result?.blocked_obstacles.forEach((obs) => points.push([obs.lon, obs.lat]))
+  }
+
+  return points
+}
+
+function toLatLngBounds(points: LonLat[]): L.LatLngBounds | null {
+  if (points.length === 0) return null
+  return L.latLngBounds(points.map(([lon, lat]) => [lat, lon] as [number, number]))
+}
+
+function fitMapToRoute(map: L.Map, points: LonLat[]) {
+  if (points.length === 0) return
+
+  if (points.length === 1) {
+    const [lon, lat] = points[0]
+    map.setView([lat, lon], 10)
+    return
+  }
+
+  const bounds = toLatLngBounds(points)
+  if (!bounds) return
+  map.fitBounds(bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM })
+}
+
+function FitBounds({ points }: { points: LonLat[] }) {
   const map = useMap()
   useEffect(() => {
-    if (points.length >= 2) {
-      map.fitBounds(points.map(([lon, lat]) => [lat, lon] as [number, number]), { padding: [40, 40] })
-    }
+    fitMapToRoute(map, points)
   }, [map, points])
   return null
+}
+
+function FitRouteButton({ points }: { points: LonLat[] }) {
+  const map = useMap()
+  const canFit = points.length > 0
+
+  const handleFit = useCallback(() => {
+    fitMapToRoute(map, points)
+  }, [map, points])
+
+  return (
+    <div className="leaflet-top leaflet-right map-fit-control">
+      <div className="leaflet-control">
+        <button
+          type="button"
+          className="map-fit-btn"
+          onClick={handleFit}
+          disabled={!canFit}
+          title="운송 경로가 포함된 영역으로 지도를 맞춥니다"
+          aria-label="운송 경로 영역 맞춤"
+        >
+          <span className="map-fit-btn-icon" aria-hidden="true">⊞</span>
+          경로 영역 맞춤
+        </button>
+      </div>
+    </div>
+  )
 }
 
 function roadStyle(role?: string | null) {
@@ -47,16 +124,10 @@ interface RouteMapProps {
 }
 
 export default function RouteMap({ road, rail, port, destination }: RouteMapProps) {
-  const allPoints: [number, number][] = [
-    [port[1], port[0]],
-    [destination[1], destination[0]],
-  ]
-
-  for (const result of [road, rail]) {
-    result?.segments.forEach((seg) => {
-      seg.geometry.forEach(([lon, lat]) => allPoints.push([lat, lon]))
-    })
-  }
+  const allPoints = useMemo(
+    () => collectRoutePoints(port, destination, road, rail),
+    [port, destination, road, rail],
+  )
 
   const blocked: Obstacle[] = [
     ...(road?.blocked_obstacles ?? []),
@@ -73,6 +144,7 @@ export default function RouteMap({ road, rail, port, destination }: RouteMapProp
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <FitBounds points={allPoints} />
+      <FitRouteButton points={allPoints} />
 
       <Marker position={[port[1], port[0]]}>
         <Popup>도착 항구</Popup>

@@ -131,11 +131,49 @@ button[type='submit']:disabled {
 
 .map-panel {
   min-height: 400px;
+  position: relative;
 }
 
 .route-map {
   width: 100%;
   height: calc(100vh - 72px);
+}
+
+.map-fit-control {
+  pointer-events: none;
+}
+
+.map-fit-control .leaflet-control {
+  pointer-events: auto;
+}
+
+.map-fit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+}
+
+.map-fit-btn:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.map-fit-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.map-fit-btn-icon {
+  font-size: 1rem;
+  line-height: 1;
 }
 
 .alert.error {
