@@ -1,0 +1,86 @@
+"""Preset North American arrival ports for Korean export shipments."""
+
+from app.models.schemas import PortInfo
+
+PORTS: list[PortInfo] = [
+    PortInfo(
+        id="uslax",
+        name="Port of Los Angeles",
+        name_ko="로스앤젤레스항",
+        lat=33.740,
+        lon=-118.272,
+        country="US",
+    ),
+    PortInfo(
+        id="uslgb",
+        name="Port of Long Beach",
+        name_ko="롱비치항",
+        lat=33.754,
+        lon=-118.216,
+        country="US",
+    ),
+    PortInfo(
+        id="usoak",
+        name="Port of Oakland",
+        name_ko="오클랜드항",
+        lat=37.795,
+        lon=-122.279,
+        country="US",
+    ),
+    PortInfo(
+        id="ussea",
+        name="Port of Seattle",
+        name_ko="시애틀항",
+        lat=47.598,
+        lon=-122.334,
+        country="US",
+    ),
+    PortInfo(
+        id="ustiw",
+        name="Port of Tacoma",
+        name_ko="타코마항",
+        lat=47.267,
+        lon=-122.413,
+        country="US",
+    ),
+    PortInfo(
+        id="cavan",
+        name="Port of Vancouver",
+        name_ko="밴쿠버항",
+        lat=49.290,
+        lon=-123.114,
+        country="CA",
+    ),
+    PortInfo(
+        id="ushou",
+        name="Port of Houston",
+        name_ko="휴스턴항",
+        lat=29.735,
+        lon=-95.267,
+        country="US",
+    ),
+    PortInfo(
+        id="usnyc",
+        name="Port of New York/New Jersey",
+        name_ko="뉴욕/뉴저지항",
+        lat=40.669,
+        lon=-74.045,
+        country="US",
+    ),
+    PortInfo(
+        id="ussav",
+        name="Port of Savannah",
+        name_ko="사바나항",
+        lat=32.080,
+        lon=-81.091,
+        country="US",
+    ),
+    PortInfo(
+        id="uschs",
+        name="Port of Charleston",
+        name_ko="찰스턴항",
+        lat=32.781,
+        lon=-79.931,
+        country="US",
+    ),
+]
