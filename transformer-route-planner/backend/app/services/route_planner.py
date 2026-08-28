@@ -74,6 +74,7 @@ class RoadRoutePlanner:
                                 geometry=geometry,
                                 distance_m=route.get("distance", 0),
                                 duration_s=route.get("duration"),
+                                role="primary",
                             )
                         ],
                         obstacles_checked=all_checked,
@@ -104,6 +105,7 @@ class RoadRoutePlanner:
                     mode="road",
                     geometry=last_geometry,
                     distance_m=last_distance,
+                    role="primary",
                 )
             ]
 

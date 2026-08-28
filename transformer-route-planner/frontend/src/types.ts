@@ -5,6 +5,8 @@ export interface PortInfo {
   lat: number
   lon: number
   country: string
+  state?: string | null
+  gross_tons?: number | null
 }
 
 export interface RouteRequest {
@@ -37,6 +39,7 @@ export interface RouteSegment {
   geometry: [number, number][]
   distance_m: number
   duration_s?: number | null
+  role?: string | null
 }
 
 export interface RouteResult {
@@ -55,4 +58,5 @@ export interface RouteResponse {
   road: RouteResult | null
   rail: RouteResult | null
   data_sources: string[]
+  strategy?: string | null
 }

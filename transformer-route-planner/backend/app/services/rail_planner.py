@@ -21,6 +21,8 @@ class RailRoutePlanner:
         destination: Location,
         cargo: CargoSpec,
         max_iterations: int = 3,
+        *,
+        include_access_legs: bool = True,
     ) -> RouteResult:
         direct_bbox = bbox_from_coords(
             [[origin.lon, origin.lat], [destination.lon, destination.lat]],
@@ -70,7 +72,6 @@ class RailRoutePlanner:
             for i in range(len(coords) - 1):
                 length_m += haversine_m(coords[i][1], coords[i][0], coords[i + 1][1], coords[i + 1][0])
 
-            # 노드 API가 비어 있을 경우 선로 geometry 끝점으로 노드 좌표 구성
             if from_node not in node_coords and coords:
                 node_coords[from_node] = (coords[0][1], coords[0][0])
             if to_node not in node_coords and coords:
@@ -121,8 +122,15 @@ class RailRoutePlanner:
                 message="NARN 네트워크상 철도 연결 경로가 없습니다. 환적/전용선 확인 필요.",
             )
 
-        geometry: list[list[float]] = [[origin.lon, origin.lat]]
-        total_distance = haversine_m(origin.lat, origin.lon, node_coords[start_node][0], node_coords[start_node][1])
+        start_lat, start_lon = node_coords[start_node]
+        end_lat, end_lon = node_coords[end_node]
+
+        geometry: list[list[float]] = []
+        total_distance = 0.0
+
+        if include_access_legs:
+            geometry.append([origin.lon, origin.lat])
+            total_distance += haversine_m(origin.lat, origin.lon, start_lat, start_lon)
 
         for i in range(len(path_nodes) - 1):
             a, b = path_nodes[i], path_nodes[i + 1]
@@ -136,9 +144,14 @@ class RailRoutePlanner:
                     geometry.append([ca[1], ca[0]])
                     geometry.append([cb[1], cb[0]])
 
-        geometry.append([destination.lon, destination.lat])
-        total_distance += haversine_m(
-            node_coords[end_node][0], node_coords[end_node][1], destination.lat, destination.lon
+        if include_access_legs:
+            geometry.append([destination.lon, destination.lat])
+            total_distance += haversine_m(end_lat, end_lon, destination.lat, destination.lon)
+
+        access_note = (
+            " (항구·사이트 접근은 별도 도로 보조 구간)"
+            if not include_access_legs
+            else ""
         )
 
         return RouteResult(
@@ -149,6 +162,7 @@ class RailRoutePlanner:
                     mode="rail",
                     geometry=geometry,
                     distance_m=total_distance,
+                    role="primary",
                 )
             ],
             obstacles_checked=[],
@@ -156,12 +170,16 @@ class RailRoutePlanner:
             iterations=1,
             total_distance_m=total_distance,
             message=(
-                "NARN 기반 철도 경로 (참고: 철도 교량/터널 세부 통과 제한은 "
-                "공개 데이터가 제한적이므로 현장 실사 필요)"
+                f"NARN 철도 주운송 경로{access_note} "
+                "(철도 교량/터널 세부 제한은 현장 실사 필요)"
             ),
             metadata={
                 "rail_nodes": graph.number_of_nodes(),
                 "rail_edges": graph.number_of_edges(),
+                "rail_start": {"lat": start_lat, "lon": start_lon},
+                "rail_end": {"lat": end_lat, "lon": end_lon},
+                "port_to_rail_m": haversine_m(origin.lat, origin.lon, start_lat, start_lon),
+                "rail_to_site_m": haversine_m(end_lat, end_lon, destination.lat, destination.lon),
                 "cargo_note": (
                     f"화물 {cargo.weight_kg/1000:.1f}t, "
                     f"{cargo.length_m}x{cargo.width_m}x{cargo.height_m}m"

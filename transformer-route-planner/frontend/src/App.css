@@ -147,6 +147,19 @@ button[type='submit']:disabled {
   font-size: 0.85rem;
 }
 
+.strategy-badge {
+  margin: 0 0 0.75rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  background: #1e3a5f;
+  color: #bfdbfe;
+  font-size: 0.82rem;
+}
+
+.form select[size] {
+  min-height: 160px;
+}
+
 .results {
   margin-top: 1rem;
 }

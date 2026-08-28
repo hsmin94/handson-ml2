@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import RouteMap from './components/RouteMap'
-import { fetchPorts, planRoute } from './api'
+import { COUNTRY_LABELS, fetchPorts, planRoute } from './api'
 import type { PortInfo, RouteResponse } from './types'
 import './App.css'
 
@@ -10,9 +10,19 @@ function formatDistance(m: number): string {
   return `${Math.round(m)} m`
 }
 
+const STRATEGY_LABELS: Record<string, string> = {
+  rail_primary_road_auxiliary: '철도 주운송 + 도로 보조',
+  rail_primary_partial_drayage: '철도 주운송 (도로 보조 일부 제한)',
+  road_fallback_no_rail: '철도 불가 — 도로 전구간 대체',
+  road_only: '도로 전구간',
+  rail_only: '철도 전구간',
+}
+
 export default function App() {
   const [ports, setPorts] = useState<PortInfo[]>([])
-  const [selectedPortId, setSelectedPortId] = useState('uslax')
+  const [selectedPortId, setSelectedPortId] = useState('')
+  const [portSearch, setPortSearch] = useState('')
+  const [countryFilter, setCountryFilter] = useState('')
   const [destLat, setDestLat] = useState('34.0522')
   const [destLon, setDestLon] = useState('-118.2437')
   const [weightKg, setWeightKg] = useState('180000')
@@ -26,11 +36,37 @@ export default function App() {
 
   useEffect(() => {
     fetchPorts()
-      .then(setPorts)
+      .then((data) => {
+        setPorts(data)
+        const la = data.find((p) => p.name_ko.includes('로스앤젤레스') || p.name.includes('Los Angeles'))
+        if (la) setSelectedPortId(la.id)
+        else if (data[0]) setSelectedPortId(data[0].id)
+      })
       .catch((e) => setError(String(e)))
   }, [])
 
-  const selectedPort = ports.find((p) => p.id === selectedPortId) ?? ports[0]
+  const filteredPorts = useMemo(() => {
+    const q = portSearch.trim().toLowerCase()
+    return ports.filter((p) => {
+      if (countryFilter && p.country !== countryFilter) return false
+      if (!q) return true
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.name_ko.toLowerCase().includes(q) ||
+        (p.state && p.state.toLowerCase().includes(q))
+      )
+    })
+  }, [ports, portSearch, countryFilter])
+
+  const groupedPorts = useMemo(() => {
+    const groups: Record<string, PortInfo[]> = { US: [], CA: [], MX: [] }
+    for (const p of filteredPorts) {
+      groups[p.country]?.push(p)
+    }
+    return groups
+  }, [filteredPorts])
+
+  const selectedPort = ports.find((p) => p.id === selectedPortId) ?? filteredPorts[0]
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -64,12 +100,12 @@ export default function App() {
         <div>
           <h1>전력변압기 운송 경로 조사</h1>
           <p className="subtitle">
-            한국 출발 선박 도착 항구 → 북미 설치 사이트 | FHWA NBI/NTI + OSM + NARN
+            한국 출발 선박 도착 항구 → 북미 설치 사이트 | USACE·NTAD 항구 + NBI/NTI + NARN
           </p>
         </div>
         <div className="legend">
-          <span className="legend-item road">도로</span>
-          <span className="legend-item rail">철도</span>
+          <span className="legend-item rail">철도 주운송</span>
+          <span className="legend-item road">도로 보조</span>
           <span className="legend-item blocked">통과 불가</span>
         </div>
       </header>
@@ -102,13 +138,37 @@ export default function App() {
             <section>
               <h2>운송 구간</h2>
               <label>
-                도착 항구 (한국 출발)
-                <select value={selectedPortId} onChange={(e) => setSelectedPortId(e.target.value)}>
-                  {ports.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name_ko} ({p.name})
-                    </option>
-                  ))}
+                항구 검색
+                <input
+                  type="search"
+                  value={portSearch}
+                  onChange={(e) => setPortSearch(e.target.value)}
+                  placeholder="항구명, 주/도 검색"
+                />
+              </label>
+              <label>
+                국가
+                <select value={countryFilter} onChange={(e) => setCountryFilter(e.target.value)}>
+                  <option value="">전체 (미국·캐나다·멕시코)</option>
+                  <option value="US">미국 ({ports.filter((p) => p.country === 'US').length})</option>
+                  <option value="CA">캐나다 ({ports.filter((p) => p.country === 'CA').length})</option>
+                  <option value="MX">멕시코 ({ports.filter((p) => p.country === 'MX').length})</option>
+                </select>
+              </label>
+              <label>
+                도착 항구 ({filteredPorts.length}개)
+                <select value={selectedPortId} onChange={(e) => setSelectedPortId(e.target.value)} required size={8}>
+                  {(['US', 'CA', 'MX'] as const).map((country) =>
+                    groupedPorts[country]?.length ? (
+                      <optgroup key={country} label={COUNTRY_LABELS[country]}>
+                        {groupedPorts[country].map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name_ko} — {p.name}{p.state ? `, ${p.state}` : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null,
+                  )}
                 </select>
               </label>
               <div className="row">
@@ -129,7 +189,11 @@ export default function App() {
                 {(['both', 'road', 'rail'] as const).map((m) => (
                   <label key={m} className="mode-option">
                     <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} />
-                    {m === 'both' ? '도로+철도' : m === 'road' ? '도로만' : '철도만'}
+                    {m === 'both'
+                      ? '철도+도로 (철도 주운송, 도로는 항구·사이트 연결만)'
+                      : m === 'road'
+                        ? '도로만'
+                        : '철도만'}
                   </label>
                 ))}
               </div>
@@ -144,11 +208,19 @@ export default function App() {
 
           {result && (
             <div className="results">
-              {result.road && (
-                <ResultCard title="도로 경로" result={result.road} />
+              {result.strategy && (
+                <p className="strategy-badge">
+                  전략: {STRATEGY_LABELS[result.strategy] ?? result.strategy}
+                </p>
               )}
               {result.rail && (
-                <ResultCard title="철도 경로" result={result.rail} />
+                <ResultCard title={mode === 'both' ? '철도 주운송' : '철도 경로'} result={result.rail} />
+              )}
+              {result.road && (
+                <ResultCard
+                  title={mode === 'both' ? '도로 보조 (항구↔철도, 철도↔사이트)' : '도로 경로'}
+                  result={result.road}
+                />
               )}
               <details className="sources">
                 <summary>데이터 출처</summary>
@@ -188,7 +260,9 @@ function ResultCard({ title, result }: { title: string; result: NonNullable<Rout
       <ul className="stats">
         <li>거리: {formatDistance(result.total_distance_m)}</li>
         <li>반복: {result.iterations}회</li>
-        <li>검증: {passedCount} 통과 / {failed.length} 차단</li>
+        {result.obstacles_checked.length > 0 && (
+          <li>검증: {passedCount} 통과 / {failed.length} 차단</li>
+        )}
       </ul>
       {failed.length > 0 && (
         <ul className="blocked-list">

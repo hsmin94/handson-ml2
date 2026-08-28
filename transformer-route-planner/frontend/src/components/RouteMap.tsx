@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { MapContainer, TileLayer, Polyline, Marker, Popup, useMap } from 'react-leaflet'
+import { MapContainer, TileLayer, Polyline, Marker, Popup, CircleMarker, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import type { Obstacle, RouteResult } from '../types'
 
@@ -14,15 +14,12 @@ L.Icon.Default.mergeOptions({
   shadowUrl: markerShadow,
 })
 
-const roadColor = '#2563eb'
+const roadPrimaryColor = '#2563eb'
+const roadDrayageColor = '#60a5fa'
 const railColor = '#16a34a'
 const blockedColor = '#dc2626'
 
-function FitBounds({
-  points,
-}: {
-  points: [number, number][]
-}) {
+function FitBounds({ points }: { points: [number, number][] }) {
   const map = useMap()
   useEffect(() => {
     if (points.length >= 2) {
@@ -30,6 +27,16 @@ function FitBounds({
     }
   }, [map, points])
   return null
+}
+
+function roadStyle(role?: string | null) {
+  const isDrayage = role === 'drayage_port' || role === 'drayage_site'
+  return {
+    color: isDrayage ? roadDrayageColor : roadPrimaryColor,
+    weight: isDrayage ? 3 : 5,
+    opacity: isDrayage ? 0.7 : 0.9,
+    dashArray: isDrayage ? '6 8' : undefined,
+  }
 }
 
 interface RouteMapProps {
@@ -46,8 +53,8 @@ export default function RouteMap({ road, rail, port, destination }: RouteMapProp
   ]
 
   for (const result of [road, rail]) {
-    result?.segments.forEach((seg: RouteResult['segments'][number]) => {
-      seg.geometry.forEach(([lon, lat]: [number, number]) => allPoints.push([lat, lon]))
+    result?.segments.forEach((seg) => {
+      seg.geometry.forEach(([lon, lat]) => allPoints.push([lat, lon]))
     })
   }
 
@@ -55,6 +62,9 @@ export default function RouteMap({ road, rail, port, destination }: RouteMapProp
     ...(road?.blocked_obstacles ?? []),
     ...(rail?.blocked_obstacles ?? []),
   ]
+
+  const railStart = rail?.metadata?.rail_start as { lat: number; lon: number } | undefined
+  const railEnd = rail?.metadata?.rail_end as { lat: number; lon: number } | undefined
 
   return (
     <MapContainer center={[39.5, -98.35]} zoom={4} className="route-map" scrollWheelZoom>
@@ -71,19 +81,30 @@ export default function RouteMap({ road, rail, port, destination }: RouteMapProp
         <Popup>설치 사이트</Popup>
       </Marker>
 
-      {road?.segments.map((seg: RouteResult['segments'][number], i: number) => (
+      {railStart && (
+        <CircleMarker center={[railStart.lat, railStart.lon]} radius={7} pathOptions={{ color: railColor, fillColor: railColor, fillOpacity: 0.8 }}>
+          <Popup>철도 상차지</Popup>
+        </CircleMarker>
+      )}
+      {railEnd && (
+        <CircleMarker center={[railEnd.lat, railEnd.lon]} radius={7} pathOptions={{ color: railColor, fillColor: railColor, fillOpacity: 0.8 }}>
+          <Popup>철도 하차지</Popup>
+        </CircleMarker>
+      )}
+
+      {road?.segments.map((seg, i) => (
         <Polyline
           key={`road-${i}`}
-          positions={seg.geometry.map(([lon, lat]: [number, number]) => [lat, lon] as [number, number])}
-          pathOptions={{ color: roadColor, weight: 5, opacity: 0.85 }}
+          positions={seg.geometry.map(([lon, lat]) => [lat, lon] as [number, number])}
+          pathOptions={roadStyle(seg.role)}
         />
       ))}
 
-      {rail?.segments.map((seg: RouteResult['segments'][number], i: number) => (
+      {rail?.segments.map((seg, i) => (
         <Polyline
           key={`rail-${i}`}
-          positions={seg.geometry.map(([lon, lat]: [number, number]) => [lat, lon] as [number, number])}
-          pathOptions={{ color: railColor, weight: 4, opacity: 0.75, dashArray: '8 6' }}
+          positions={seg.geometry.map(([lon, lat]) => [lat, lon] as [number, number])}
+          pathOptions={{ color: railColor, weight: 6, opacity: 0.9 }}
         />
       ))}
 

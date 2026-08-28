@@ -57,6 +57,7 @@ class RouteSegment(BaseModel):
     geometry: list[list[float]]  # [[lon, lat], ...]
     distance_m: float
     duration_s: float | None = None
+    role: str | None = None  # primary | drayage_port | drayage_site | auxiliary
 
 
 class RouteResult(BaseModel):
@@ -75,6 +76,7 @@ class RouteResponse(BaseModel):
     road: RouteResult | None = None
     rail: RouteResult | None = None
     data_sources: list[str]
+    strategy: str | None = None
 
 
 class PortInfo(BaseModel):
@@ -84,3 +86,5 @@ class PortInfo(BaseModel):
     lat: float
     lon: float
     country: str
+    state: str | None = None
+    gross_tons: float | None = None
